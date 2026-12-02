@@ -117,7 +117,7 @@ int main() {
         grid->loadCatTexture("assets/cat.png");
         grid->loadAngryCatTexture("assets/angry_cat.png");
         grid->loadLevel(levelData);
-        grid->loadSounds("assets/meow_sweet_1.wav", "assets/meow_sweet_2.wav", "assets/meow_sweet_3.wav", "assets/meow_angry.wav");
+        grid->loadSounds("assets/meow_sweet_1.wav", "assets/meow_sweet_2.wav", "assets/meow_sweet_3.wav", "assets/meow_angry.wav", "assets/level_start.wav");
 
         while (!WindowShouldClose()) {
             if (screenState == ScreenState::PLAYING && IsKeyPressed(KEY_ESCAPE)) { screenState = ScreenState::MENU; continue; }
@@ -249,13 +249,14 @@ int main() {
                 DrawText("Menü'ye dön", exX + 14, exY + 10, 18, WHITE);
             }
 
-            const int canTextY = textY + 34;
+            const int canTextY = grid->bottomY() + 18;
             const int fontSizeHud = 22;
-            DrawText("Can:", textX + 40, canTextY, fontSizeHud, MAROON);
+            const int canStartX = screenWidth / 2 - 110;
+            DrawText("Can:", canStartX, canTextY, fontSizeHud, MAROON);
             if (canMamaTex.id > 0) {
                 const float h = 28.0f;
                 const float w = (canMamaTex.height > 0) ? h * ((float)canMamaTex.width / (float)canMamaTex.height) : 22.0f;
-                const float sx = (float)(textX + 40 + MeasureText("Can:", fontSizeHud) + 12);
+                const float sx = (float)(canStartX + MeasureText("Can:", fontSizeHud) + 12);
                 const float sy = (float)(canTextY - 3);
                 const float gap = 8.0f;
                 Rectangle src = { 0.0f, 0.0f, (float)canMamaTex.width, (float)canMamaTex.height };
