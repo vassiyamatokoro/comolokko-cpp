@@ -1,0 +1,361 @@
+#include <array>
+#include "LevelGenerator.hpp"
+
+#include <algorithm>
+#include <cstdlib>
+#include <numeric>
+#include <random>
+#include <utility>
+#include <vector>
+
+namespace {
+
+bool isSafePlacement(int n, const std::vector<int>& placedColByRow, int row, int col) {
+    for (int prevRow = 0; prevRow < row; ++prevRow) {
+        const int prevCol = placedColByRow[static_cast<std::size_t>(prevRow)];
+        if (prevCol == col) {
+            return false;
+        }
+        if (std::abs(prevRow - row) <= 1 && std::abs(prevCol - col) <= 1) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool findRandomSolution(int n, int row, std::mt19937& rng,
+                      std::vector<int>& placedColByRow, std::vector<bool>& usedCol) {
+    if (row == n) {
+        return true;
+    }
+
+    std::vector<int> cols(static_cast<std::size_t>(n));
+    std::iota(cols.begin(), cols.end(), 0);
+    std::shuffle(cols.begin(), cols.end(), rng);
+
+    for (int col : cols) {
+        const std::size_t sc = static_cast<std::size_t>(col);
+        if (!usedCol[sc] && isSafePlacement(n, placedColByRow, row, col)) {
+            usedCol[sc] = true;
+            placedColByRow[static_cast<std::size_t>(row)] = col;
+            if (findRandomSolution(n, row + 1, rng, placedColByRow, usedCol)) {
+                return true;
+            }
+            usedCol[sc] = false;
+            placedColByRow[static_cast<std::size_t>(row)] = -1;
+        }
+    }
+    return false;
+}
+
+void countSolutionsDfs(int n, int row, const std::vector<std::vector<int>>& regions,
+                       std::vector<bool>& usedCol, std::vector<bool>& usedRegion,
+                       std::vector<int>& placedColByRow, int& solutionCount, int limit) {
+    if (solutionCount >= limit) {
+        return;
+    }
+    if (row == n) {
+        ++solutionCount;
+        return;
+    }
+
+    const std::size_t sr = static_cast<std::size_t>(row);
+    for (int col = 0; col < n; ++col) {
+        const std::size_t sc = static_cast<std::size_t>(col);
+        if (usedCol[sc]) {
+            continue;
+        }
+        const int reg = regions[sr][sc];
+        if (reg < 0 || reg >= n || usedRegion[static_cast<std::size_t>(reg)]) {
+            continue;
+        }
+        if (!isSafePlacement(n, placedColByRow, row, col)) {
+            continue;
+        }
+
+        usedCol[sc] = true;
+        usedRegion[static_cast<std::size_t>(reg)] = true;
+        placedColByRow[sr] = col;
+
+        countSolutionsDfs(n, row + 1, regions, usedCol, usedRegion, placedColByRow, solutionCount, limit);
+
+        placedColByRow[sr] = -1;
+        usedRegion[static_cast<std::size_t>(reg)] = false;
+        usedCol[sc] = false;
+
+        if (solutionCount >= limit) {
+            return;
+        }
+    }
+}
+
+int countSolutions(int n, const std::vector<std::vector<int>>& regions, int limit = 2) {
+    std::vector<bool> usedCol(static_cast<std::size_t>(n), false);
+    std::vector<bool> usedRegion(static_cast<std::size_t>(n), false);
+    std::vector<int> placedColByRow(static_cast<std::size_t>(n), -1);
+    int count = 0;
+    countSolutionsDfs(n, 0, regions, usedCol, usedRegion, placedColByRow, count, limit);
+    return count;
+}
+
+bool hasAtMostOneSingleCellRegion(int n, const std::vector<std::vector<int>>& regions) {
+    std::vector<int> counts(static_cast<std::size_t>(n), 0);
+    for (int r = 0; r < n; ++r) {
+        for (int c = 0; c < n; ++c) {
+            const int reg = regions[static_cast<std::size_t>(r)][static_cast<std::size_t>(c)];
+            if (reg >= 0 && reg < n) {
+                ++counts[static_cast<std::size_t>(reg)];
+            }
+        }
+    }
+
+    int singleCellRegions = 0;
+    for (int cnt : counts) {
+        if (cnt == 1) {
+            ++singleCellRegions;
+            if (singleCellRegions > 1) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+std::vector<std::vector<int>> buildSkewedRegionsWithAnchor(
+    int n, const std::vector<std::pair<int, int>>& cats, std::mt19937& rng) {
+    std::vector<std::vector<int>> regions(
+        static_cast<std::size_t>(n), std::vector<int>(static_cast<std::size_t>(n), -1));
+
+    // Her kedinin kendi bolgesinde kalmasini sagla
+    for (int i = 0; i < n; ++i) {
+        const std::size_t r = static_cast<std::size_t>(cats[static_cast<std::size_t>(i)].first);
+        const std::size_t c = static_cast<std::size_t>(cats[static_cast<std::size_t>(i)].second);
+        regions[r][c] = i;
+    }
+
+    // En az bir rengi tek bir satir veya tek bir sutuna sabitle
+    std::uniform_int_distribution<int> lineTypeDist(0, 1);
+    std::uniform_int_distribution<int> lineIdxDist(0, n - 1);
+    const bool lockRow = (lineTypeDist(rng) == 0);
+    const int targetLine = lineIdxDist(rng);
+
+    int anchorRegion = -1;
+    if (lockRow) {
+        const int catCol = cats[static_cast<std::size_t>(targetLine)].second;
+        anchorRegion = regions[static_cast<std::size_t>(targetLine)][static_cast<std::size_t>(catCol)];
+        for (int c = 0; c < n; ++c) {
+            const std::size_t sc = static_cast<std::size_t>(c);
+            if (regions[static_cast<std::size_t>(targetLine)][sc] == -1) {
+                regions[static_cast<std::size_t>(targetLine)][sc] = anchorRegion;
+            }
+        }
+    } else {
+        int catRow = 0;
+        for (int r = 0; r < n; ++r) {
+            if (cats[static_cast<std::size_t>(r)].second == targetLine) {
+                catRow = r;
+                break;
+            }
+        }
+        anchorRegion = regions[static_cast<std::size_t>(catRow)][static_cast<std::size_t>(targetLine)];
+        for (int r = 0; r < n; ++r) {
+            const std::size_t sr = static_cast<std::size_t>(r);
+            if (regions[sr][static_cast<std::size_t>(targetLine)] == -1) {
+                regions[sr][static_cast<std::size_t>(targetLine)] = anchorRegion;
+            }
+        }
+    }
+
+    // Dengesiz bolge buyuklukleri icin her renge agirlik ata
+    std::vector<int> weights(static_cast<std::size_t>(n), 1);
+    std::uniform_int_distribution<int> weightDist(2, 10);
+    for (int i = 0; i < n; ++i) {
+        if (i == anchorRegion) {
+            weights[static_cast<std::size_t>(i)] = 1;
+        } else {
+            weights[static_cast<std::size_t>(i)] = weightDist(rng);
+        }
+    }
+
+    const std::array<std::pair<int, int>, 4> dirs{{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}};
+    bool progress = true;
+    while (progress) {
+        progress = false;
+        std::vector<int> weightedPool;
+        for (int regId = 0; regId < n; ++regId) {
+            const int w = weights[static_cast<std::size_t>(regId)];
+            for (int k = 0; k < w; ++k) {
+                weightedPool.push_back(regId);
+            }
+        }
+        std::shuffle(weightedPool.begin(), weightedPool.end(), rng);
+
+        for (int regId : weightedPool) {
+            std::vector<std::pair<int, int>> frontier;
+            for (int r = 0; r < n; ++r) {
+                for (int c = 0; c < n; ++c) {
+                    const std::size_t sr = static_cast<std::size_t>(r);
+                    const std::size_t sc = static_cast<std::size_t>(c);
+                    if (regions[sr][sc] != regId) {
+                        continue;
+                    }
+                    for (const auto& [dr, dc] : dirs) {
+                        const int nr = r + dr;
+                        const int nc = c + dc;
+                        if (nr >= 0 && nr < n && nc >= 0 && nc < n) {
+                            const std::size_t snr = static_cast<std::size_t>(nr);
+                            const std::size_t snc = static_cast<std::size_t>(nc);
+                            if (regions[snr][snc] != -1) {
+                                continue;
+                            }
+                            if (regId != anchorRegion) {
+                                if (lockRow && nr == targetLine) {
+                                    continue;
+                                }
+                                if (!lockRow && nc == targetLine) {
+                                    continue;
+                                }
+                            }
+                            frontier.emplace_back(nr, nc);
+                        }
+                    }
+                }
+            }
+
+            if (!frontier.empty()) {
+                std::uniform_int_distribution<std::size_t> dist(0, frontier.size() - 1);
+                const auto [nr, nc] = frontier[dist(rng)];
+                regions[static_cast<std::size_t>(nr)][static_cast<std::size_t>(nc)] = regId;
+                progress = true;
+                break;
+            }
+        }
+    }
+
+    // Kalan bos hucreleri en yakin komsuya bagla
+    bool filledLeftover = true;
+    while (filledLeftover) {
+        filledLeftover = false;
+        for (int r = 0; r < n; ++r) {
+            for (int c = 0; c < n; ++c) {
+                const std::size_t sr = static_cast<std::size_t>(r);
+                const std::size_t sc = static_cast<std::size_t>(c);
+                if (regions[sr][sc] != -1) {
+                    continue;
+                }
+                for (const auto& [dr, dc] : dirs) {
+                    const int nr = r + dr;
+                    const int nc = c + dc;
+                    if (nr >= 0 && nr < n && nc >= 0 && nc < n) {
+                        const int adjReg = regions[static_cast<std::size_t>(nr)][static_cast<std::size_t>(nc)];
+                        if (adjReg != -1) {
+                            regions[sr][sc] = adjReg;
+                            filledLeftover = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    return regions;
+}
+
+} // namespace
+
+int LevelGenerator::gridSizeForLevel(int levelNumber) noexcept {
+    const int clampedLevel = (levelNumber < 1) ? 1 : ((levelNumber > 200) ? 200 : levelNumber);
+    const int steps = (clampedLevel - 1) / 5;
+    const int size = 6 + steps;
+    return (size > 12) ? 12 : size;
+}
+
+LevelData LevelGenerator::generateLevel(int levelNumber) {
+    const int clampedLevel = (levelNumber < 1) ? 1 : ((levelNumber > 200) ? 200 : levelNumber);
+    const int n = gridSizeForLevel(clampedLevel);
+
+    LevelData data;
+    data.levelNumber = clampedLevel;
+    data.size = n;
+    data.solution.assign(static_cast<std::size_t>(n), std::vector<bool>(static_cast<std::size_t>(n), false));
+
+    std::mt19937 rng(static_cast<unsigned int>(clampedLevel * 104729 + 7919));
+
+    std::vector<int> placedColByRow(static_cast<std::size_t>(n), -1);
+    std::vector<bool> usedCol(static_cast<std::size_t>(n), false);
+    findRandomSolution(n, 0, rng, placedColByRow, usedCol);
+
+    std::vector<std::pair<int, int>> cats;
+    cats.reserve(static_cast<std::size_t>(n));
+    for (int r = 0; r < n; ++r) {
+        const int c = placedColByRow[static_cast<std::size_t>(r)];
+        data.solution[static_cast<std::size_t>(r)][static_cast<std::size_t>(c)] = true;
+        cats.emplace_back(r, c);
+    }
+
+    std::vector<std::vector<int>> bestRegions = buildSkewedRegionsWithAnchor(n, cats, rng);
+bool foundUnique = false;
+for (int attempt = 0; attempt < 2500; ++attempt) {
+    auto candidate = buildSkewedRegionsWithAnchor(n, cats, rng);
+    if (!hasAtMostOneSingleCellRegion(n, candidate)) {
+        continue;
+    }
+    if (countSolutions(n, candidate, 2) == 1) {
+        bestRegions = std::move(candidate);
+        foundUnique = true;
+        break;
+    }
+}
+
+if (!foundUnique) {
+    std::vector<std::vector<int>> pruned(
+        static_cast<std::size_t>(n), std::vector<int>(static_cast<std::size_t>(n), -1));
+    for (int i = 0; i < n; ++i) {
+        pruned[static_cast<std::size_t>(cats[static_cast<std::size_t>(i)].first)]
+              [static_cast<std::size_t>(cats[static_cast<std::size_t>(i)].second)] = i;
+    }
+    const std::array<std::pair<int, int>, 4> dirs{{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}};
+    bool grew = true;
+    while (grew) {
+        grew = false;
+        std::vector<std::tuple<int, int, int>> moves;
+        for (int r = 0; r < n; ++r) {
+            for (int c = 0; c < n; ++c) {
+                const int reg = pruned[static_cast<std::size_t>(r)][static_cast<std::size_t>(c)];
+                if (reg == -1) continue;
+                for (const auto& [dr, dc] : dirs) {
+                    const int nr = r + dr;
+                    const int nc = c + dc;
+                    if (nr >= 0 && nr < n && nc >= 0 && nc < n) {
+                        if (pruned[static_cast<std::size_t>(nr)][static_cast<std::size_t>(nc)] == -1) {
+                            moves.emplace_back(nr, nc, reg);
+                        }
+                    }
+                }
+            }
+        }
+        std::shuffle(moves.begin(), moves.end(), rng);
+        for (const auto& [nr, nc, reg] : moves) {
+            pruned[static_cast<std::size_t>(nr)][static_cast<std::size_t>(nc)] = reg;
+            if (countSolutions(n, pruned, 2) == 1) {
+                grew = true;
+                break;
+            }
+            pruned[static_cast<std::size_t>(nr)][static_cast<std::size_t>(nc)] = -1;
+        }
+    }
+    for (int r = 0; r < n; ++r) {
+        for (int c = 0; c < n; ++c) {
+            if (pruned[static_cast<std::size_t>(r)][static_cast<std::size_t>(c)] == -1) {
+                pruned[static_cast<std::size_t>(r)][static_cast<std::size_t>(c)] =
+                    bestRegions[static_cast<std::size_t>(r)][static_cast<std::size_t>(c)];
+            }
+        }
+    }
+    bestRegions = std::move(pruned);
+}
+
+    data.regions = std::move(bestRegions);
+    return data;
+}

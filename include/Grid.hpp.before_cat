@@ -1,0 +1,102 @@
+#pragma once
+
+#include <cstddef>
+#include <mutex>
+#include <optional>
+#include <vector>
+#include <raylib.h>
+
+enum class CellState {
+    Empty,
+    Blocked,
+    Active
+};
+
+enum class CatColor {
+    None,
+    Red,
+    Blue,
+    Green,
+    Yellow,
+    Purple,
+    Orange,
+    Teal,
+    Pink,
+    Lime,
+    Indigo,
+    Brown,
+    Cyan
+};
+
+enum class PlaceOutcome {
+    Failed,
+    Valid,
+    InvalidRule
+};
+
+struct GridPos {
+    int row{-1};
+    int col{-1};
+};
+
+struct GridConfig {
+    int rows{6};
+    int cols{6};
+    int startSize{6};
+    int maxSize{12};
+    int stepLevels{5};
+    int totalLevels{200};
+    int cellSize{64};
+    int padding{5};
+    int offsetX{240};
+    int offsetY{150};
+    int maxDrawWidth{540};
+    int maxDrawHeight{540};
+    Color cellColor{255, 252, 245, 255};
+    Color borderColor{180, 165, 145, 255};
+};
+
+class Grid {
+public:
+    explicit Grid(const GridConfig& config);
+
+    void reset();
+    void setLevel(int level);
+    int currentLevel() const noexcept;
+    int totalLevels() const noexcept;
+    bool isFinalLevel() const noexcept;
+    void draw() const;
+
+    bool isInside(int row, int col) const noexcept;
+    std::optional<GridPos> screenToCell(Vector2 mousePos) const noexcept;
+
+    CellState getCell(int row, int col) const;
+    bool setCell(int row, int col, CellState state);
+    CatColor getCellColor(int row, int col) const;
+
+    CatColor getCat(int row, int col) const;
+    PlaceOutcome placeCatAtCell(int row, int col);
+    bool removeCat(int row, int col);
+    bool isSolved() const;
+
+    int rows() const noexcept;
+    int cols() const noexcept;
+
+private:
+    static int clampLevel(int level, const GridConfig& cfg) noexcept;
+    static int computeTargetSize(int level, const GridConfig& cfg) noexcept;
+    int effectiveCellSizeLocked() const noexcept;
+    void resizeLocked(int newSize);
+    void generatePuzzleLocked(int level);
+    bool isSolutionCellLocked(int row, int col) const noexcept;
+    int countSolutionsUpToTwoLocked() const;
+
+    GridConfig config_;
+    int currentLevel_{1};
+    mutable std::mutex mutex_;
+    std::vector<std::vector<CellState>> cells_;
+    std::vector<std::vector<bool>> wrongCells_;
+    std::vector<std::vector<CatColor>> cellColors_;
+    std::vector<std::vector<CatColor>> cats_;
+    std::vector<GridPos> solutionCats_;
+};
