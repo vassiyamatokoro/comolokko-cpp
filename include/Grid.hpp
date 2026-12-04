@@ -39,7 +39,7 @@ public:
     void unloadCatTexture();
     void loadAngryCatTexture(const char* path);
     void unloadAngryCatTexture();
-    void loadSounds(const char* sweet1Path, const char* sweet2Path, const char* sweet3Path, const char* angryPath, const char* levelStartPath = "");
+    void loadSounds(const char* sweet1Path, const char* sweet2Path, const char* sweet3Path, const char* angryPath);
     void unloadSounds();
 
     void loadLevel(const LevelData& level);
@@ -59,7 +59,6 @@ public:
     bool isSolved() const noexcept { return solved_; }
     bool isGameOver() const noexcept { return lives_ <= 0; }
     int placedCatsCount() const noexcept { return placedCats_; }
-    int bottomY() const noexcept;
 
 private:
     static Color regionPaletteColor(int regionId);
@@ -81,8 +80,6 @@ private:
     bool sweetLoaded_[3]{false, false, false};
     Sound angryMeowSound_{};
     bool angryMeowLoaded_{false};
-    Sound levelStartSound_{};
-    bool levelStartLoaded_{false};
     std::queue<int> sweetQueue_;
     int activeSweetIndex_{-1};
 
@@ -90,5 +87,4 @@ private:
     int maxLives_{3};
     int placedCats_{0};
     bool solved_{false};
-    float introElapsed_{0.0f};
 };

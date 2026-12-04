@@ -90,7 +90,7 @@ void Grid::unloadAngryCatTexture() {
     }
 }
 
-void Grid::loadSounds(const char* sweet1Path, const char* sweet2Path, const char* sweet3Path, const char* angryPath, const char* levelStartPath) {
+void Grid::loadSounds(const char* sweet1Path, const char* sweet2Path, const char* sweet3Path, const char* angryPath) {
     unloadSounds();
 
     const char* sweetPaths[3]{sweet1Path, sweet2Path, sweet3Path};
@@ -121,21 +121,6 @@ void Grid::loadSounds(const char* sweet1Path, const char* sweet2Path, const char
     } else {
         spdlog::warn("Kizgin kedi ses dosyasi bulunamadi: {}", angryPath);
     }
-
-    if (levelStartPath != nullptr && levelStartPath[0] != '\0') {
-        if (FileExists(levelStartPath)) {
-            Sound st = LoadSound(levelStartPath);
-            if (st.frameCount > 0) {
-                levelStartSound_ = st;
-                levelStartLoaded_ = true;
-                spdlog::info("Bolum baslangic sesi yuklendi: {}", levelStartPath);
-            } else {
-                spdlog::warn("Bolum baslangic sesi okunamadi: {}", levelStartPath);
-            }
-        } else {
-            spdlog::warn("Bolum baslangic ses dosyasi bulunamadi: {}", levelStartPath);
-        }
-    }
 }
 
 void Grid::unloadSounds() {
@@ -155,11 +140,6 @@ void Grid::unloadSounds() {
         UnloadSound(angryMeowSound_);
         angryMeowSound_ = {};
         angryMeowLoaded_ = false;
-    }
-    if (levelStartLoaded_) {
-        UnloadSound(levelStartSound_);
-        levelStartSound_ = {};
-        levelStartLoaded_ = false;
     }
 }
 
@@ -184,14 +164,14 @@ void Grid::loadLevel(const LevelData& level) {
     config_.rows = level.size;
     config_.cols = level.size;
 
-    const int maxGridSpan = 560;
+    const int maxGridSpan = 440;
     const int computedCell = (maxGridSpan - (config_.cols - 1) * config_.padding) / config_.cols;
-    config_.cellSize = (computedCell < 42) ? 42 : ((computedCell > 76) ? 76 : computedCell);
+    config_.cellSize = (computedCell < 34) ? 34 : ((computedCell > 72) ? 72 : computedCell);
 
     const int totalW = config_.cols * config_.cellSize + (config_.cols - 1) * config_.padding;
     const int totalH = config_.rows * config_.cellSize + (config_.rows - 1) * config_.padding;
     config_.offsetX = (1024 - totalW) / 2;
-    config_.offsetY = 135 + (470 - totalH) / 2;
+    config_.offsetY = 140 + (450 - totalH) / 2;
 
     cells_.assign(static_cast<std::size_t>(config_.rows),
                   std::vector<CellState>(static_cast<std::size_t>(config_.cols), CellState::Empty));
@@ -203,15 +183,11 @@ void Grid::loadLevel(const LevelData& level) {
     lives_ = maxLives_;
     placedCats_ = 0;
     solved_ = false;
-    introElapsed_ = 0.0f;
-    if (levelStartLoaded_) {
-        PlaySound(levelStartSound_);
-    }
     spdlog::info("Bolum {} yuklendi ({}x{}).", level.levelNumber, config_.rows, config_.cols);
 }
 
 void Grid::update(float dt) {
-    introElapsed_ += dt;
+    (void)dt;
     if (activeSweetIndex_ >= 0 && activeSweetIndex_ < 3 && sweetLoaded_[activeSweetIndex_]) {
         if (!IsSoundPlaying(sweetSounds_[activeSweetIndex_])) {
             activeSweetIndex_ = -1;
@@ -321,7 +297,6 @@ void Grid::reset() {
     lives_ = maxLives_;
     placedCats_ = 0;
     solved_ = false;
-    introElapsed_ = 0.0f;
     spdlog::info("Izgara sifirlandi.");
 }
 
@@ -368,58 +343,26 @@ void Grid::draw() const {
                 fill = Color{139, 0, 0, 255};
             }
 
-            const float delay = static_cast<float>(r + c) * 0.045f;
-            const float duration = 0.24f;
-            float rawT = (introElapsed_ - delay) / duration;
-            if (rawT < 0.0f) {
-                rawT = 0.0f;
-            } else if (rawT > 1.0f) {
-                rawT = 1.0f;
-            }
-            const float inv = 1.0f - rawT;
-            const float eased = 1.0f - (inv * inv * inv);
-            const float scale = 0.25f + 0.75f * eased;
+            DrawRectangle(x, y, config_.cellSize, config_.cellSize, fill);
+            DrawRectangleLines(x, y, config_.cellSize, config_.cellSize, config_.borderColor);
 
-            if (eased <= 0.001f) {
-                continue;
-            }
-
-            const float baseSize = static_cast<float>(config_.cellSize);
-            const float drawSize = baseSize * scale;
-            const float cx = static_cast<float>(x) + baseSize * 0.5f;
-            const float cy = static_cast<float>(y) + baseSize * 0.5f;
-            const float fx = cx - drawSize * 0.5f;
-            const float fy = cy - drawSize * 0.5f;
-            const int ix = static_cast<int>(std::lround(fx));
-            const int iy = static_cast<int>(std::lround(fy));
-            const int isize = static_cast<int>(std::lround(drawSize));
-
-            const Color animFill = Fade(fill, eased);
-            const Color animBorder = Fade(config_.borderColor, eased);
-
-            DrawRectangle(ix, iy, isize, isize, animFill);
-            DrawRectangleLines(ix, iy, isize, isize, animBorder);
-
-            const float fsize = drawSize;
+            const float fx = static_cast<float>(x);
+            const float fy = static_cast<float>(y);
+            const float fsize = static_cast<float>(config_.cellSize);
             const float pad = fsize * 0.18f;
 
             if (isWrong && angryCatTextureLoaded_) {
                 const Rectangle src{0.0f, 0.0f, static_cast<float>(angryCatTexture_.width), static_cast<float>(angryCatTexture_.height)};
-                const Rectangle dst{fx + 3.0f * scale, fy + 3.0f * scale, std::max(1.0f, fsize - 6.0f * scale), std::max(1.0f, fsize - 6.0f * scale)};
-                DrawTexturePro(angryCatTexture_, src, dst, {0.0f, 0.0f}, 0.0f, Fade(WHITE, eased));
+                const Rectangle dst{fx + 3.0f, fy + 3.0f, fsize - 6.0f, fsize - 6.0f};
+                DrawTexturePro(angryCatTexture_, src, dst, {0.0f, 0.0f}, 0.0f, WHITE);
             } else if (state == CellState::MarkX) {
-                const Color animMark = Fade(MAROON, eased);
-                DrawLineEx({fx + pad, fy + pad}, {fx + fsize - pad, fy + fsize - pad}, 3.5f * scale, animMark);
-                DrawLineEx({fx + fsize - pad, fy + pad}, {fx + pad, fy + fsize - pad}, 3.5f * scale, animMark);
+                DrawLineEx({fx + pad, fy + pad}, {fx + fsize - pad, fy + fsize - pad}, 3.5f, MAROON);
+                DrawLineEx({fx + fsize - pad, fy + pad}, {fx + pad, fy + fsize - pad}, 3.5f, MAROON);
             } else if (state == CellState::Cat && catTextureLoaded_) {
                 const Rectangle src{0.0f, 0.0f, static_cast<float>(catTexture_.width), static_cast<float>(catTexture_.height)};
-                const Rectangle dst{fx + 3.0f * scale, fy + 3.0f * scale, std::max(1.0f, fsize - 6.0f * scale), std::max(1.0f, fsize - 6.0f * scale)};
-                DrawTexturePro(catTexture_, src, dst, {0.0f, 0.0f}, 0.0f, Fade(WHITE, eased));
+                const Rectangle dst{fx + 3.0f, fy + 3.0f, fsize - 6.0f, fsize - 6.0f};
+                DrawTexturePro(catTexture_, src, dst, {0.0f, 0.0f}, 0.0f, WHITE);
             }
         }
     }
-}
-
-int Grid::bottomY() const noexcept {
-    return config_.offsetY + config_.rows * config_.cellSize + (config_.rows - 1) * config_.padding;
 }
