@@ -13,3 +13,11 @@ C++17/20, Raylib, `spdlog` ve `nlohmann/json` ile geliştirilen masaüstü uygul
 
 cmake -B build && cmake --build build -j2
 ./build/Zemzem
+
+## Mimari ve Gereksinim Özeti
+
+- **Bellek Yönetimi:** `std::unique_ptr`, `std::shared_ptr` ve `std::weak_ptr` ile sahiplik ve gözlem yapısı kurulmuştur; manuel `new`/`delete` kullanılmamıştır.
+- **Sınıf ve Modül Yapısı:** Başlıklar `include/` (`*.hpp`), kaynak kodlar `src/` (`*.cpp`) altında ayrılmıştır; bileşenler ve iş mantığı modüler biçimde düzenlenmiştir.
+- **Çok İş Parçacıklı Yapı:** Arka plan iş parçacığı ve ortak durum erişimi `std::mutex` / `std::lock_guard` ile senkronize edilmiştir.
+- **Loglama (`logs/`):** Çalışma zamanı olayları ve hata/uyarı kayıtları `config/logger_config.json` ayarına göre `logs/game.log` dosyasına yazılır.
+- **Dış Yapılandırma (`config/`):** Ayarlar ve parametreler `config/game_config.json` üzerinden yönetilir.
