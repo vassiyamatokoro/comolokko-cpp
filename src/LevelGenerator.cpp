@@ -295,6 +295,24 @@ bool refineToUniqueSolution(int n, const std::vector<int>& targetCols,
 
 } // namespace
 
+LevelGenerator::LevelGenerator(std::shared_ptr<GeneratorSessionContext> sessionCtx)
+: sessionObserver_(sessionCtx) {}
+
+std::unique_ptr<LevelGenerator> LevelGenerator::create(std::shared_ptr<GeneratorSessionContext> sessionCtx) {
+return std::make_unique<LevelGenerator>(std::move(sessionCtx));
+}
+
+void LevelGenerator::bindObserver(const std::shared_ptr<GeneratorSessionContext>& sessionCtx) {
+sessionObserver_ = sessionCtx;
+}
+
+LevelData LevelGenerator::generateWithTracking(int levelNumber) {
+if (auto ctx = sessionObserver_.lock()) {
+    ++ctx->generatedCount;
+}
+return generateLevel(levelNumber);
+}
+
 int LevelGenerator::gridSizeForLevel(int levelNumber) noexcept {
     const int clampedLevel = (levelNumber < 1) ? 1 : ((levelNumber > 200) ? 200 : levelNumber);
     const int steps = (clampedLevel - 1) / 5;
