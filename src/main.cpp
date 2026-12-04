@@ -49,9 +49,21 @@ int main() {
     int bgHeartbeatCount = 0;
     std::string bgLastEvent = "baslatildi";
 
-    std::thread bgWorker([&]() {
+    const int pollIntervalSec = []() -> int {
+        std::ifstream f("config/game_config.json");
+        if (!f.is_open()) return 5;
+        try {
+            json j = json::parse(f);
+            return j.value("background_worker", json::object()).value("poll_interval_seconds", 5);
+        } catch (...) {
+            return 5;
+        }
+    }();
+    std::thread bgWorker([&bgWorkerRunning, &stateMutex, &bgHeartbeatCount, &bgLastEvent, pollIntervalSec]() {
         while (bgWorkerRunning.load()) {
-            std::this_thread::sleep_for(std::chrono::seconds(5));
+            for (int elapsed = 0; elapsed < pollIntervalSec && bgWorkerRunning.load(); ++elapsed) {
+                std::this_thread::sleep_for(std::chrono::seconds(1));
+            }
             if (!bgWorkerRunning.load()) break;
             std::lock_guard<std::mutex> lock(stateMutex);
             ++bgHeartbeatCount;
@@ -144,8 +156,9 @@ int main() {
             if (screenState == ScreenState::PLAYING && IsKeyPressed(KEY_ESCAPE)) { screenState = ScreenState::MENU; continue; }
             if (screenState == ScreenState::MENU) {
                 Vector2 mp = GetMousePosition();
-                int btnW = 260, btnH = 56, btnX = screenWidth / 2 - btnW / 2;
-                int playY = screenHeight / 2 - 40, levelsY = screenHeight / 2 + 34;
+                const auto& uiCfg = gameCfg.value("ui", json::object());
+                int btnW = uiCfg.value("menu_button_width", 260), btnH = uiCfg.value("menu_button_height", 56), btnX = screenWidth / 2 - btnW / 2;
+                int playY = screenHeight / 2 + uiCfg.value("play_offset_y", -40), levelsY = screenHeight / 2 + uiCfg.value("levels_offset_y", 34);
                 bool hp = CheckCollisionPointRec(mp, { (float)btnX, (float)playY, (float)btnW, (float)btnH });
                 bool hl = CheckCollisionPointRec(mp, { (float)btnX, (float)levelsY, (float)btnW, (float)btnH });
                 if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
@@ -158,22 +171,26 @@ int main() {
                 std::string pl = "Oyna (Bolum " + std::to_string(currentLevel) + ")";
                 DrawRectangle(btnX, playY, btnW, btnH, hp ? DARKGREEN : GREEN);
                 DrawRectangleLines(btnX, playY, btnW, btnH, DARKGRAY);
-                DrawText(pl.c_str(), btnX + btnW / 2 - MeasureText(pl.c_str(), 22) / 2, playY + 17, 22, WHITE);
+                const int btnFont = gameCfg.value("ui", json::object()).value("button_font_size", 22);
+                const int menuTextOffY = gameCfg.value("ui", json::object()).value("menu_text_offset_y", 17);
+                DrawText(pl.c_str(), btnX + btnW / 2 - MeasureText(pl.c_str(), btnFont) / 2, playY + menuTextOffY, btnFont, WHITE);
                 const char* ll = "Bolumler (1-200)";
                 DrawRectangle(btnX, levelsY, btnW, btnH, hl ? DARKBLUE : BLUE);
                 DrawRectangleLines(btnX, levelsY, btnW, btnH, DARKGRAY);
-                DrawText(ll, btnX + btnW / 2 - MeasureText(ll, 22) / 2, levelsY + 17, 22, WHITE);
+                DrawText(ll, btnX + btnW / 2 - MeasureText(ll, btnFont) / 2, levelsY + menuTextOffY, btnFont, WHITE);
                 EndDrawing(); continue;
             }
             if (screenState == ScreenState::LEVELS) {
                 Vector2 mp = GetMousePosition();
                 int totalPages = (kTotalLevels + 49) / 50;
                 int startLvl = levelPage * 50 + 1, endLvl = std::min(kTotalLevels, startLvl + 49);
-                int cols = 10, cellW = 74, cellH = 44, gapX = 10, gapY = 10;
-                int gridW = cols * cellW + (cols - 1) * gapX, startX = screenWidth / 2 - gridW / 2, startY = 120;
-                int backW = 140, backH = 44, backX = screenWidth / 2 - backW / 2, backY = screenHeight - 75;
+                const auto& lgCfg = gameCfg.value("level_grid", json::object());
+                int cols = lgCfg.value("cols", 10), cellW = lgCfg.value("cell_width", 74), cellH = lgCfg.value("cell_height", 44), gapX = lgCfg.value("gap_x", 10), gapY = lgCfg.value("gap_y", 10);
+                int gridW = cols * cellW + (cols - 1) * gapX, startX = screenWidth / 2 - gridW / 2, startY = lgCfg.value("start_y", 120);
+                int backW = gameCfg.value("ui", json::object()).value("back_button_width", 140), backH = gameCfg.value("ui", json::object()).value("back_button_height", 44), backX = screenWidth / 2 - backW / 2, backY = screenHeight + gameCfg.value("ui", json::object()).value("back_offset_y", -75);
                 bool hb = CheckCollisionPointRec(mp, { (float)backX, (float)backY, (float)backW, (float)backH });
-                int prevX = startX, prevY = startY + 5 * (cellH + gapY) + 16, navW = 150, navH = 38;
+                int navW = gameCfg.value("ui", json::object()).value("nav_button_width", 150), navH = gameCfg.value("ui", json::object()).value("nav_button_height", 38);
+                int prevX = startX, prevY = startY + lgCfg.value("nav_row_multiplier", 5) * (cellH + gapY) + lgCfg.value("nav_offset_y", 16);
                 int nextX = startX + gridW - navW, nextY = prevY;
                 bool hpr = (levelPage > 0) && CheckCollisionPointRec(mp, { (float)prevX, (float)prevY, (float)navW, (float)navH });
                 bool hn = (levelPage < totalPages - 1) && CheckCollisionPointRec(mp, { (float)nextX, (float)nextY, (float)navW, (float)navH });
@@ -197,7 +214,9 @@ int main() {
                 std::string hdr = "Bolum Secimi (Acik: " + std::to_string(unlockedLevel) + " / " + std::to_string(kTotalLevels) + ")";
                 DrawText(hdr.c_str(), screenWidth / 2 - MeasureText(hdr.c_str(), 28) / 2, 45, 28, MAROON);
                 std::string pt = "Sayfa " + std::to_string(levelPage + 1) + " / " + std::to_string(totalPages);
-                DrawText(pt.c_str(), screenWidth / 2 - MeasureText(pt.c_str(), 20) / 2, 85, 20, DARKGRAY);
+                const int pageTitleFont = gameCfg.value("ui", json::object()).value("page_title_font_size", 20);
+                const int pageTitleY = gameCfg.value("ui", json::object()).value("page_title_y", 85);
+                DrawText(pt.c_str(), screenWidth / 2 - MeasureText(pt.c_str(), pageTitleFont) / 2, pageTitleY, pageTitleFont, DARKGRAY);
                 for (int lvl = startLvl; lvl <= endLvl; ++lvl) {
                     int idx = lvl - startLvl, r = idx / cols, c = idx % cols;
                     Rectangle box = { (float)(startX + c * (cellW + gapX)), (float)(startY + r * (cellH + gapY)), (float)cellW, (float)cellH };
@@ -221,7 +240,9 @@ int main() {
                 }
                 DrawRectangle(backX, backY, backW, backH, hb ? MAROON : RED);
                 DrawRectangleLines(backX, backY, backW, backH, DARKGRAY);
-                DrawText("Geri", backX + backW / 2 - MeasureText("Geri", 22) / 2, backY + 11, 22, WHITE);
+                const int backFont = gameCfg.value("ui", json::object()).value("button_font_size", 22);
+                const int backTextOffY = gameCfg.value("ui", json::object()).value("back_text_offset_y", 11);
+                DrawText("Geri", backX + backW / 2 - MeasureText("Geri", backFont) / 2, backY + backTextOffY, backFont, WHITE);
                 EndDrawing(); continue;
             }
             const float dt = GetFrameTime();
@@ -271,7 +292,7 @@ int main() {
             }
 
             const int canTextY = textY + 34;
-            const int fontSizeHud = 22;
+            const int fontSizeHud = gameCfg.value("ui", json::object()).value("hud_font_size", 22);
             DrawText("Can:", textX + 40, canTextY, fontSizeHud, MAROON);
             if (canMamaTex.id > 0) {
                 const float h = 28.0f;
@@ -288,7 +309,7 @@ int main() {
 
 
             DrawText("Sol Tik: X -> Kedi | Sag Tik: X Sil | R: Sifirla | P/N: Bolum",
-                     textX, screenHeight - 36, 18, DARKGRAY);
+                     textX, screenHeight + gameCfg.value("ui", json::object()).value("footer_offset_y", -36), gameCfg.value("ui", json::object()).value("footer_font_size", 18), DARKGRAY);
 
             grid->draw();
 
@@ -389,7 +410,9 @@ int main() {
             DrawRectangleRec(closeBtn, hoverClose ? MAROON : RED);
             DrawRectangleLinesEx(closeBtn, 2.0f, DARKGRAY);
             const char* closeTxt = "Kapat";
-            DrawText(closeTxt, btnX + btnW / 2 - MeasureText(closeTxt, 20) / 2, btnY + 12, 20, WHITE);
+            const int modalBtnFont = modalCfg.value("button_font_size", 20);
+            const int modalBtnOffY = modalCfg.value("button_text_offset_y", 12);
+            DrawText(closeTxt, btnX + btnW / 2 - MeasureText(closeTxt, modalBtnFont) / 2, btnY + modalBtnOffY, modalBtnFont, WHITE);
 
             if (hoverClose && IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
                 showRulesModal = false;
