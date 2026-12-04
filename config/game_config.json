@@ -32,5 +32,14 @@
     "text_pos_x": 270,
     "text_pos_y": 75,
     "font_size": 28
+  },
+  "modal": {
+    "width": 780,
+    "height": 380,
+    "card_gap": 20,
+    "side_pad": 28,
+    "card_height": 195,
+    "button_width": 150,
+    "button_height": 44
   }
 }

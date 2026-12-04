@@ -1,3 +1,7 @@
+#include <chrono>
+#include <atomic>
+#include <mutex>
+#include <thread>
 #include "Grid.hpp"
 #include "LevelGenerator.hpp"
 
@@ -39,6 +43,22 @@ int main() {
         spdlog::set_default_logger(logger);
 
         spdlog::info("Log sistemi baslatildi.");
+
+    std::mutex stateMutex;
+    std::atomic<bool> bgWorkerRunning{true};
+    int bgHeartbeatCount = 0;
+    std::string bgLastEvent = "baslatildi";
+
+    std::thread bgWorker([&]() {
+        while (bgWorkerRunning.load()) {
+            std::this_thread::sleep_for(std::chrono::seconds(5));
+            if (!bgWorkerRunning.load()) break;
+            std::lock_guard<std::mutex> lock(stateMutex);
+            ++bgHeartbeatCount;
+            bgLastEvent = "aktif_kontrol_" + std::to_string(bgHeartbeatCount);
+            spdlog::debug("Arka plan kontrolu #{}: {}", bgHeartbeatCount, bgLastEvent);
+        }
+    });
 
         std::ifstream gameCfgFile("config/game_config.json");
         if (!gameCfgFile.is_open()) {
@@ -88,6 +108,7 @@ int main() {
         ScreenState screenState = ScreenState::MENU;
         int unlockedLevel = 1;
         int levelPage = 0;
+        bool showRulesModal = false;
         const std::string saveFile = "save_progress.txt";
         int currentLevel = 1;
         auto saveProgress = [&]() {
@@ -117,7 +138,7 @@ int main() {
         grid->loadCatTexture("assets/cat.png");
         grid->loadAngryCatTexture("assets/angry_cat.png");
         grid->loadLevel(levelData);
-        grid->loadSounds("assets/meow_sweet_1.wav", "assets/meow_sweet_2.wav", "assets/meow_sweet_3.wav", "assets/meow_angry.wav", "assets/level_start.wav");
+        grid->loadSounds("assets/meow_sweet_1.wav", "assets/meow_sweet_2.wav", "assets/meow_sweet_3.wav", "assets/meow_angry.wav");
 
         while (!WindowShouldClose()) {
             if (screenState == ScreenState::PLAYING && IsKeyPressed(KEY_ESCAPE)) { screenState = ScreenState::MENU; continue; }
@@ -128,7 +149,7 @@ int main() {
                 bool hp = CheckCollisionPointRec(mp, { (float)btnX, (float)playY, (float)btnW, (float)btnH });
                 bool hl = CheckCollisionPointRec(mp, { (float)btnX, (float)levelsY, (float)btnW, (float)btnH });
                 if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
-                    if (hp) { levelData = LevelGenerator::generateLevel(currentLevel); grid->loadLevel(levelData); screenState = ScreenState::PLAYING; }
+                    if (hp) { levelData = LevelGenerator::generateLevel(currentLevel); grid->loadLevel(levelData); screenState = ScreenState::PLAYING; showRulesModal = true; }
                     else if (hl) { levelPage = (currentLevel - 1) / 50; screenState = ScreenState::LEVELS; }
                 }
                 BeginDrawing(); ClearBackground(bgColor);
@@ -167,7 +188,7 @@ int main() {
                             if (CheckCollisionPointRec(mp, box) && lvl <= unlockedLevel) {
                                 currentLevel = lvl; saveProgress();
                                 levelData = LevelGenerator::generateLevel(currentLevel); grid->loadLevel(levelData);
-                                screenState = ScreenState::PLAYING; break;
+                                screenState = ScreenState::PLAYING; showRulesModal = true; break;
                             }
                         }
                     }
@@ -220,7 +241,7 @@ int main() {
                 grid->loadLevel(levelData);
             }
 
-            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+            if (!showRulesModal && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
                 grid->handleClick(GetMousePosition(), MOUSE_BUTTON_LEFT);
             }
             if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
@@ -249,14 +270,13 @@ int main() {
                 DrawText("Menü'ye dön", exX + 14, exY + 10, 18, WHITE);
             }
 
-            const int canTextY = grid->bottomY() + 18;
+            const int canTextY = textY + 34;
             const int fontSizeHud = 22;
-            const int canStartX = screenWidth / 2 - 110;
-            DrawText("Can:", canStartX, canTextY, fontSizeHud, MAROON);
+            DrawText("Can:", textX + 40, canTextY, fontSizeHud, MAROON);
             if (canMamaTex.id > 0) {
                 const float h = 28.0f;
                 const float w = (canMamaTex.height > 0) ? h * ((float)canMamaTex.width / (float)canMamaTex.height) : 22.0f;
-                const float sx = (float)(canStartX + MeasureText("Can:", fontSizeHud) + 12);
+                const float sx = (float)(textX + 40 + MeasureText("Can:", fontSizeHud) + 12);
                 const float sy = (float)(canTextY - 3);
                 const float gap = 8.0f;
                 Rectangle src = { 0.0f, 0.0f, (float)canMamaTex.width, (float)canMamaTex.height };
@@ -285,15 +305,115 @@ int main() {
                 DrawText("Canin bitti! Bolumu yeniden baslatmak icin R'ye bas.", 190, screenHeight / 2 - 12, 22, RAYWHITE);
             }
 
-            EndDrawing();
+            if (screenState == ScreenState::PLAYING && showRulesModal) {
+            DrawRectangle(0, 0, screenWidth, screenHeight, Fade(BLACK, 0.55f));
+
+            const auto& modalCfg = gameCfg.at("modal");
+            const int modalW = modalCfg.at("width").get<int>();
+            const int modalH = modalCfg.at("height").get<int>();
+            const int modalX = screenWidth / 2 - modalW / 2;
+            const int modalY = screenHeight / 2 - modalH / 2;
+
+            DrawRectangle(modalX, modalY, modalW, modalH, RAYWHITE);
+            DrawRectangleLinesEx({ (float)modalX, (float)modalY, (float)modalW, (float)modalH }, 3.0f, MAROON);
+
+            const char* title = "Bolum Kurallari";
+            DrawText(title, modalX + modalW / 2 - MeasureText(title, 28) / 2, modalY + 22, 28, MAROON);
+
+            const int cardGap = modalCfg.at("card_gap").get<int>();
+            const int sidePad = modalCfg.at("side_pad").get<int>();
+            const int cardW = (modalW - sidePad * 2 - cardGap * 2) / 3;
+            const int cardH = modalCfg.at("card_height").get<int>();
+            const int cardY = modalY + 72;
+
+                auto drawCatMark = [&](float cx, float cy, float size) {
+                    DrawCircle(static_cast<int>(cx), static_cast<int>(cy), size * 0.38f, ORANGE);
+                    DrawCircleLines(static_cast<int>(cx), static_cast<int>(cy), size * 0.38f, MAROON);
+                };
+
+            for (int i = 0; i < 3; ++i) {
+                const int cx = modalX + sidePad + i * (cardW + cardGap);
+                Rectangle cardRect = { (float)cx, (float)cardY, (float)cardW, (float)cardH };
+                DrawRectangleRec(cardRect, Color{ 250, 246, 238, 255 });
+                DrawRectangleLinesEx(cardRect, 2.0f, DARKGRAY);
+
+                const int centerY = cardY + 76;
+                const float cellS = 34.0f;
+
+                if (i == 0) {
+                    const float startX = cx + cardW * 0.5f - cellS * 0.5f;
+                    const float startY = centerY - (cellS * 1.5f + 4.0f);
+                    for (int r = 0; r < 3; ++r) {
+                        Rectangle rCell = { startX, startY + r * (cellS + 4.0f), cellS, cellS };
+                        DrawRectangleRec(rCell, Color{ 214, 232, 245, 255 });
+                        DrawRectangleLinesEx(rCell, 1.5f, DARKGRAY);
+                    }
+                    drawCatMark(startX + cellS * 0.5f, startY + cellS + 4.0f + cellS * 0.5f, 26.0f);
+
+                    const char* lbl = "Her sutunda 1 kedi";
+                    DrawText(lbl, cx + cardW / 2 - MeasureText(lbl, 17) / 2, cardY + cardH - 34, 17, DARKGRAY);
+                } else if (i == 1) {
+                    const float startX = cx + cardW * 0.5f - (cellS * 1.5f + 4.0f);
+                    const float startY = centerY - cellS * 0.5f;
+                    for (int c = 0; c < 3; ++c) {
+                        Rectangle rCell = { startX + c * (cellS + 4.0f), startY, cellS, cellS };
+                        DrawRectangleRec(rCell, Color{ 238, 217, 238, 255 });
+                        DrawRectangleLinesEx(rCell, 1.5f, DARKGRAY);
+                    }
+                    drawCatMark(startX + cellS + 4.0f + cellS * 0.5f, startY + cellS * 0.5f, 26.0f);
+
+                    const char* lbl = "Her satirda 1 kedi";
+                    DrawText(lbl, cx + cardW / 2 - MeasureText(lbl, 17) / 2, cardY + cardH - 34, 17, DARKGRAY);
+                } else {
+                    const float boxS = 78.0f;
+                    const float startX = cx + cardW * 0.5f - boxS * 0.5f;
+                    const float startY = centerY - boxS * 0.5f;
+                    Rectangle rBox = { startX, startY, boxS, boxS };
+                    DrawRectangleRec(rBox, Color{ 222, 238, 212, 255 });
+                    DrawRectangleLinesEx(rBox, 2.0f, DARKGREEN);
+                    drawCatMark(startX + boxS * 0.5f, startY + boxS * 0.5f, 40.0f);
+
+                    const char* lbl = "Her renkte 1 kedi";
+                    DrawText(lbl, cx + cardW / 2 - MeasureText(lbl, 17) / 2, cardY + cardH - 34, 17, DARKGRAY);
+                }
+            }
+
+            const int btnW = modalCfg.at("button_width").get<int>();
+            const int btnH = modalCfg.at("button_height").get<int>();
+            const int btnX = modalX + modalW / 2 - btnW / 2;
+            const int btnY = modalY + modalH - 66;
+            Vector2 mp = GetMousePosition();
+            Rectangle closeBtn = { (float)btnX, (float)btnY, (float)btnW, (float)btnH };
+            bool hoverClose = CheckCollisionPointRec(mp, closeBtn);
+
+            DrawRectangleRec(closeBtn, hoverClose ? MAROON : RED);
+            DrawRectangleLinesEx(closeBtn, 2.0f, DARKGRAY);
+            const char* closeTxt = "Kapat";
+            DrawText(closeTxt, btnX + btnW / 2 - MeasureText(closeTxt, 20) / 2, btnY + 12, 20, WHITE);
+
+            if (hoverClose && IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
+                showRulesModal = false;
+            }
         }
+
+        EndDrawing();
+    }
 
         grid->unloadCatTexture();
         grid->unloadAngryCatTexture();
         grid->unloadSounds();
         CloseAudioDevice();
         UnloadTexture(canMamaTex);
-        CloseWindow();
+        bgWorkerRunning.store(false);
+    if (bgWorker.joinable()) {
+        bgWorker.join();
+    }
+    {
+        std::lock_guard<std::mutex> lock(stateMutex);
+        spdlog::info("Arka plan is parcacigi sonlandi. Toplam kontrol: {}, Son durum: {}", bgHeartbeatCount, bgLastEvent);
+    }
+
+    CloseWindow();
         spdlog::info("Oyun penceresi guvenle kapatildi.");
     } catch (const std::exception& e) {
         std::cerr << "Kritik hata: " << e.what() << '\n';
