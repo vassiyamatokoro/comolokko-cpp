@@ -142,6 +142,7 @@ int main() {
 
         InitWindow(screenWidth, screenHeight, windowTitle.c_str());
         Texture2D canMamaTex = LoadTexture("assets/can_mama.png");
+        Texture2D ruleCatTex = LoadTexture("assets/cat.png");
         SetTextureFilter(canMamaTex, TEXTURE_FILTER_BILINEAR);
         InitAudioDevice();
         SetTargetFPS(targetFps);
@@ -348,8 +349,25 @@ int main() {
             const int cardY = modalY + 72;
 
                 auto drawCatMark = [&](float cx, float cy, float size) {
-                    DrawCircle(static_cast<int>(cx), static_cast<int>(cy), size * 0.38f, ORANGE);
-                    DrawCircleLines(static_cast<int>(cx), static_cast<int>(cy), size * 0.38f, MAROON);
+                    if (ruleCatTex.id > 0) {
+                        const float drawSize = size * 0.85f;
+                        const Rectangle src{
+                            0.0f,
+                            0.0f,
+                            static_cast<float>(ruleCatTex.width),
+                            static_cast<float>(ruleCatTex.height)
+                        };
+                        const Rectangle dst{
+                            cx - drawSize * 0.5f,
+                            cy - drawSize * 0.5f,
+                            drawSize,
+                            drawSize
+                        };
+                        DrawTexturePro(ruleCatTex, src, dst, {0.0f, 0.0f}, 0.0f, WHITE);
+                    } else {
+                        DrawCircle(static_cast<int>(cx), static_cast<int>(cy), size * 0.38f, ORANGE);
+                        DrawCircleLines(static_cast<int>(cx), static_cast<int>(cy), size * 0.38f, MAROON);
+                    }
                 };
 
             for (int i = 0; i < 3; ++i) {
@@ -427,6 +445,7 @@ int main() {
         grid->unloadSounds();
         CloseAudioDevice();
         UnloadTexture(canMamaTex);
+        UnloadTexture(ruleCatTex);
         bgWorkerRunning.store(false);
     if (bgWorker.joinable()) {
         bgWorker.join();
