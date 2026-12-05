@@ -39,7 +39,7 @@ public:
     void unloadCatTexture();
     void loadAngryCatTexture(const char* path);
     void unloadAngryCatTexture();
-    void loadSounds(const char* sweet1Path, const char* sweet2Path, const char* sweet3Path, const char* angryPath);
+    void loadSounds(const char* sweet1Path, const char* sweet2Path, const char* sweet3Path, const char* angryPath, const char* crossPath = "assets/cross.wav");
     void unloadSounds();
 
     void loadLevel(const LevelData& level);
@@ -79,6 +79,8 @@ private:
     Sound sweetSounds_[3]{};
     bool sweetLoaded_[3]{false, false, false};
     Sound angryMeowSound_{};
+    Sound crossSound_{};
+    bool crossLoaded_{false};
     bool angryMeowLoaded_{false};
     std::queue<int> sweetQueue_;
     int activeSweetIndex_{-1};

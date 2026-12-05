@@ -90,7 +90,7 @@ void Grid::unloadAngryCatTexture() {
     }
 }
 
-void Grid::loadSounds(const char* sweet1Path, const char* sweet2Path, const char* sweet3Path, const char* angryPath) {
+void Grid::loadSounds(const char* sweet1Path, const char* sweet2Path, const char* sweet3Path, const char* angryPath, const char* crossPath) {
     unloadSounds();
 
     const char* sweetPaths[3]{sweet1Path, sweet2Path, sweet3Path};
@@ -121,6 +121,19 @@ void Grid::loadSounds(const char* sweet1Path, const char* sweet2Path, const char
     } else {
         spdlog::warn("Kizgin kedi ses dosyasi bulunamadi: {}", angryPath);
     }
+
+    if (crossPath != nullptr && FileExists(crossPath)) {
+        Sound c = LoadSound(crossPath);
+        if (c.frameCount > 0) {
+            crossSound_ = c;
+            crossLoaded_ = true;
+            spdlog::info("Carpi sesi yuklendi: {}", crossPath);
+        } else {
+            spdlog::warn("Carpi sesi okunamadi: {}", crossPath);
+        }
+    } else {
+        spdlog::warn("Carpi ses dosyasi bulunamadi: {}", crossPath ? crossPath : "(null)");
+    }
 }
 
 void Grid::unloadSounds() {
@@ -140,6 +153,11 @@ void Grid::unloadSounds() {
         UnloadSound(angryMeowSound_);
         angryMeowSound_ = {};
         angryMeowLoaded_ = false;
+    }
+    if (crossLoaded_) {
+        UnloadSound(crossSound_);
+        crossSound_ = {};
+        crossLoaded_ = false;
     }
 }
 
@@ -264,6 +282,9 @@ void Grid::handleClick(Vector2 mousePos, int mouseButton) {
     if (mouseButton == MOUSE_BUTTON_LEFT) {
         if (state == CellState::Empty) {
             state = CellState::MarkX;
+            if (crossLoaded_) {
+                PlaySound(crossSound_);
+            }
         } else if (state == CellState::MarkX) {
             if (solution_[sr][sc]) {
                 state = CellState::Cat;
