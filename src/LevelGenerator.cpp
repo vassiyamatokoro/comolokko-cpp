@@ -1,3 +1,5 @@
+// Bu dosya, her bolum icin kurallara uygun kedi dizilimini (solution)
+// ve bitisik renk bolgelerini (regions) sifirdan ureten algoritmayi icerir.
 #include "LevelGenerator.hpp"
 
 #include <algorithm>
@@ -12,31 +14,33 @@
 
 namespace {
 
+// 4 yonlu komsuluk (asagi, yukari, sag, sol) icin yon listesi
 constexpr std::array<std::pair<int, int>, 4> kDirs4{{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}};
 
+// Onceki satirlarla karsilastirip ayni sutunda veya yatay/dikey/capraz komsuda kedi var mi bakar
 bool isSafePlacement(int n, const std::vector<int>& placedColByRow, int row, int col) {
     for (int prevRow = 0; prevRow < row; ++prevRow) {
         const int prevCol = placedColByRow[static_cast<std::size_t>(prevRow)];
         if (prevCol == col) {
-            return false;
+            return false; // Ayni sutunda ikinci kedi olamaz
         }
         if (std::abs(prevRow - row) <= 1 && std::abs(prevCol - col) <= 1) {
-            return false;
+            return false; // Komsu veya capraz karelerde kediler birbirine degemez
         }
     }
     return true;
 }
 
-// 1. Adim: Izgaraya kurallara uygun tek bir gecerli kedi dizilimi yerlestir
+// 1. Adim: Satir satir ilerleyip kurallara uygun rastgele bir kedi dizilimi bulur
 bool findRandomSolution(int n, int row, std::mt19937& rng,
                         std::vector<int>& placedColByRow, std::vector<bool>& usedCol) {
     if (row == n) {
-        return true;
+        return true; // Tum satirlara 1'er kedi basariyla yerlesti
     }
 
     std::vector<int> cols(static_cast<std::size_t>(n));
     std::iota(cols.begin(), cols.end(), 0);
-    std::shuffle(cols.begin(), cols.end(), rng);
+    std::shuffle(cols.begin(), cols.end(), rng); // Sutunlari rastgele sirala
 
     for (int col : cols) {
         const std::size_t sc = static_cast<std::size_t>(col);
@@ -46,6 +50,7 @@ bool findRandomSolution(int n, int row, std::mt19937& rng,
             if (findRandomSolution(n, row + 1, rng, placedColByRow, usedCol)) {
                 return true;
             }
+            // Cikmaza girilirse hamleyi geri al (backtracking)
             usedCol[sc] = false;
             placedColByRow[static_cast<std::size_t>(row)] = -1;
         }
@@ -53,7 +58,7 @@ bool findRandomSolution(int n, int row, std::mt19937& rng,
     return false;
 }
 
-// Verilen bolge haritasinda kac farkli gecerli kedi dizilimi oldugunu sayar
+// Verilen bolge haritasinda kurallara uyan gecerli dizilimleri arar (limit kadar toplar)
 void collectSolutionsDfs(int n, int row, const std::vector<std::vector<int>>& regions,
                          std::vector<bool>& usedCol, std::vector<bool>& usedRegion,
                          std::vector<int>& placedColByRow,
@@ -74,7 +79,7 @@ void collectSolutionsDfs(int n, int row, const std::vector<std::vector<int>>& re
         }
         const int reg = regions[sr][sc];
         if (reg < 0 || reg >= n || usedRegion[static_cast<std::size_t>(reg)]) {
-            continue;
+            continue; // Her bolgede en fazla 1 kedi olabilir
         }
         if (!isSafePlacement(n, placedColByRow, row, col)) {
             continue;
@@ -96,6 +101,7 @@ void collectSolutionsDfs(int n, int row, const std::vector<std::vector<int>>& re
     }
 }
 
+// Bolge haritasinin tek cozumlu olup olmadigini anlamak icin cozum listesi dondurur
 std::vector<std::vector<int>> findSolutions(int n, const std::vector<std::vector<int>>& regions, int limit = 2) {
     std::vector<bool> usedCol(static_cast<std::size_t>(n), false);
     std::vector<bool> usedRegion(static_cast<std::size_t>(n), false);
@@ -105,6 +111,7 @@ std::vector<std::vector<int>> findSolutions(int n, const std::vector<std::vector
     return solutions;
 }
 
+// Belirli bir bolgenin kopuk parcalara ayrilmadan tek parca (4-komsu bitisik) oldugunu kontrol eder
 bool isRegionConnected(int n, const std::vector<std::vector<int>>& regions, int regId) {
     std::vector<std::pair<int, int>> cells;
     for (int r = 0; r < n; ++r) {
@@ -145,6 +152,7 @@ bool isRegionConnected(int n, const std::vector<std::vector<int>>& regions, int 
     return seen == static_cast<int>(cells.size());
 }
 
+// Tum renk/bolgelerin kopukluk icermedigini dogrular
 bool areAllRegionsConnected(int n, const std::vector<std::vector<int>>& regions) {
     for (int regId = 0; regId < n; ++regId) {
         if (!isRegionConnected(n, regions, regId)) {
@@ -154,6 +162,7 @@ bool areAllRegionsConnected(int n, const std::vector<std::vector<int>>& regions)
     return true;
 }
 
+// Tek hucrelik bolge sayisini en fazla 1 ile sinirlar
 bool hasAtMostOneSingleCellRegion(int n, const std::vector<std::vector<int>>& regions) {
     std::vector<int> counts(static_cast<std::size_t>(n), 0);
     for (int r = 0; r < n; ++r) {
@@ -177,7 +186,7 @@ bool hasAtMostOneSingleCellRegion(int n, const std::vector<std::vector<int>>& re
     return true;
 }
 
-// 2. Adim: Kedi basina 1 renk vererek tum izgarayi 4-komsu bitisik doldur
+// 2. Adim: Her kedinin oldugu kareyi 1 bolge/renk yapip tum izgarayi bitisik sekilde buyutur
 std::vector<std::vector<int>> growConnectedPartition(
     int n, const std::vector<int>& targetCols, std::mt19937& rng) {
     std::vector<std::vector<int>> regions(
@@ -226,7 +235,7 @@ std::vector<std::vector<int>> growConnectedPartition(
     return regions;
 }
 
-// 3. Adim: Birden fazla cozum cikarsa, alternatif cozumdeki bir hucreyi hedef kedi rengine baglayarak alternatifi oldur
+// 3. Adim: Birden fazla gecerli cozum cikarsa alternatif cozumu bozarak tek cozume indirir
 bool refineToUniqueSolution(int n, const std::vector<int>& targetCols,
                             std::vector<std::vector<int>>& regions, std::mt19937& rng) {
     for (int step = 0; step < n * n * 4; ++step) {
@@ -313,6 +322,7 @@ if (auto ctx = sessionObserver_.lock()) {
 return generateLevel(levelNumber);
 }
 
+// Bolum numarasina gore tahta boyutunu 6x6'dan 12x12'ye kademeli buyutur
 int LevelGenerator::gridSizeForLevel(int levelNumber) noexcept {
     const int clampedLevel = (levelNumber < 1) ? 1 : ((levelNumber > 200) ? 200 : levelNumber);
     const int steps = (clampedLevel - 1) / 5;
@@ -320,6 +330,7 @@ int LevelGenerator::gridSizeForLevel(int levelNumber) noexcept {
     return (size > 12) ? 12 : size;
 }
 
+// Verilen bolum numarasi icin tek cozumlu ve bitisik bolgeli bolum verisini uretir
 LevelData LevelGenerator::generateLevel(int levelNumber) {
     const int clampedLevel = (levelNumber < 1) ? 1 : ((levelNumber > 200) ? 200 : levelNumber);
     const int n = gridSizeForLevel(clampedLevel);
@@ -329,6 +340,7 @@ LevelData LevelGenerator::generateLevel(int levelNumber) {
     data.size = n;
     data.solution.assign(static_cast<std::size_t>(n), std::vector<bool>(static_cast<std::size_t>(n), false));
 
+    // Bolum numarasina bagli sabit seed: ayni bolum her zaman ayni duzeni uretir
     std::mt19937 rng(static_cast<unsigned int>(clampedLevel * 104729 + 7919));
 
     // 1. Adim: Kedi dizilimini basta olustur
@@ -341,7 +353,7 @@ LevelData LevelGenerator::generateLevel(int levelNumber) {
         data.solution[static_cast<std::size_t>(r)][static_cast<std::size_t>(c)] = true;
     }
 
-    // 2 & 3. Adim: Yalnizca tek cozum (targetCols) veren ve tum bolgeleri bitisik olan haritayi bul
+    // 2 & 3. Adim: Tek cozumlu ve tum bolgeleri bitisik harita bulmak icin en fazla 2000 deneme yap
     std::vector<std::vector<int>> chosenRegions;
     for (int attempt = 0; attempt < 2000; ++attempt) {
         auto candidate = growConnectedPartition(n, targetCols, rng);
@@ -358,7 +370,7 @@ LevelData LevelGenerator::generateLevel(int levelNumber) {
         break;
     }
 
-    // Son guvence: dogrudan her satiri kendi kedisinin rengi yapip tek cozumlu birlestir
+    // Son guvence: 2000 denemede kosul saglanmazsa her satiri kendi rengi yapan yedek plan
     if (chosenRegions.empty()) {
         chosenRegions.assign(static_cast<std::size_t>(n), std::vector<int>(static_cast<std::size_t>(n), 0));
         for (int r = 0; r < n; ++r) {
