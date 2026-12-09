@@ -1,3 +1,6 @@
+// Bu dosya oyunun giris noktasi (main) olup log ve JSON ayarlarini yukler,
+// arka plan is parcacigini yonetir, ekran durumlarini (MENU, LEVELS, PLAYING)
+// cizer ve kapanista kaynaklari temizler.
 #include <chrono>
 #include <atomic>
 #include <mutex>
@@ -23,6 +26,7 @@ using json = nlohmann::json;
 
 int main() {
     try {
+        // logger_config.json okuyup konsol ve dosyaya yazan spdlog sistemini ayarla
         std::ifstream logCfgFile("config/logger_config.json");
         if (!logCfgFile.is_open()) {
             std::cerr << "Hata: config/logger_config.json acilamadi!\n";
@@ -44,6 +48,7 @@ int main() {
 
         spdlog::info("Log sistemi baslatildi.");
 
+    // Belirli araliklarla calisan arka plan is parcacigi (thread) icin durum degiskenleri
     std::mutex stateMutex;
     std::atomic<bool> bgWorkerRunning{true};
     int bgHeartbeatCount = 0;
@@ -72,6 +77,7 @@ int main() {
         }
     });
 
+        // Pencere, renkler, izgara ve arayuz (UI) ayarlarini game_config.json dosyasindan cek
         std::ifstream gameCfgFile("config/game_config.json");
         if (!gameCfgFile.is_open()) {
             spdlog::error("config/game_config.json acilamadi!");
@@ -115,6 +121,7 @@ int main() {
         const int textY = gameCfg.at("ui").at("text_pos_y").get<int>();
         const int fontSize = gameCfg.at("ui").at("font_size").get<int>();
 
+        // Acik bolum ve mevcut bolum bilgisini save_progress.txt dosyasindan yukle/kaydet
         constexpr int kTotalLevels = 200;
         enum class ScreenState { MENU, LEVELS, PLAYING };
         ScreenState screenState = ScreenState::MENU;
@@ -140,6 +147,7 @@ int main() {
 
         auto grid = std::make_unique<Grid>(gridCfg);
 
+        // Pencereyi, ses cihazini ve kedi/mama gorsellerini baslat
         InitWindow(screenWidth, screenHeight, windowTitle.c_str());
         Texture2D canMamaTex = LoadTexture("assets/can_mama.png");
         Texture2D ruleCatTex = LoadTexture("assets/cat.png");
@@ -153,8 +161,11 @@ int main() {
         grid->loadLevel(levelData);
         grid->loadSounds("assets/meow_sweet_1.wav", "assets/meow_sweet_2.wav", "assets/meow_sweet_3.wav", "assets/meow_angry.wav");
 
+        // Aktif ekrana (MENU, LEVELS veya PLAYING) gore girdi alip sahneyi cizen ana dongu
         while (!WindowShouldClose()) {
             if (screenState == ScreenState::PLAYING && IsKeyPressed(KEY_ESCAPE)) { screenState = ScreenState::MENU; continue; }
+
+            // Ana menu ekrani: Oyna ve Bolumler butonlari
             if (screenState == ScreenState::MENU) {
                 Vector2 mp = GetMousePosition();
                 const auto& uiCfg = gameCfg.value("ui", json::object());
@@ -181,6 +192,8 @@ int main() {
                 DrawText(ll, btnX + btnW / 2 - MeasureText(ll, btnFont) / 2, levelsY + menuTextOffY, btnFont, WHITE);
                 EndDrawing(); continue;
             }
+
+            // 1-200 arasi bolum secim ekrani ve 50'serli sayfalama
             if (screenState == ScreenState::LEVELS) {
                 Vector2 mp = GetMousePosition();
                 int totalPages = (kTotalLevels + 49) / 50;
@@ -246,6 +259,8 @@ int main() {
                 DrawText("Geri", backX + backW / 2 - MeasureText("Geri", backFont) / 2, backY + backTextOffY, backFont, WHITE);
                 EndDrawing(); continue;
             }
+
+            // Oyun ici: kisayollar (R/N/P/ENTER), fare tiklamalari ve sahne cizimi
             const float dt = GetFrameTime();
             grid->update(dt);
 
@@ -292,6 +307,7 @@ int main() {
                 DrawText("Menü'ye dön", exX + 14, exY + 10, 18, WHITE);
             }
 
+            // Kalan can sayisini mama ikonlariyla goster
             const int canTextY = textY + 34;
             const int fontSizeHud = gameCfg.value("ui", json::object()).value("hud_font_size", 22);
             DrawText("Can:", textX + 40, canTextY, fontSizeHud, MAROON);
@@ -314,6 +330,7 @@ int main() {
 
             grid->draw();
 
+            // Bolum tamamlanma veya can bitme mesajlari
             if (grid->isSolved()) {
                 if (currentLevel < kTotalLevels && currentLevel + 1 > unlockedLevel) unlockedLevel = currentLevel + 1;
                 saveProgress();
@@ -327,6 +344,7 @@ int main() {
                 DrawText("Canin bitti! Bolumu yeniden baslatmak icin R'ye bas.", 190, screenHeight / 2 - 12, 22, RAYWHITE);
             }
 
+            // Bolum basinda acilan 3 kurali gosteren pencere (modal)
             if (screenState == ScreenState::PLAYING && showRulesModal) {
             DrawRectangle(0, 0, screenWidth, screenHeight, Fade(BLACK, 0.55f));
 
@@ -440,6 +458,7 @@ int main() {
         EndDrawing();
     }
 
+        // Cikista dokulari, sesleri, arka plan thread'ini ve pencereyi sirayla kapat
         grid->unloadCatTexture();
         grid->unloadAngryCatTexture();
         grid->unloadSounds();
