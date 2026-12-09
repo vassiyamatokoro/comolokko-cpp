@@ -1,18 +1,22 @@
 #pragma once
 
+// Bulmaca tahtasinin (Grid) veri yapilarini, hucre durumlarini,
+// ses/doku yukleme arayuzunu ve oyun tahtasi sinifini tanimlayan baslik dosyasi.
 #include <cstddef>
 #include <queue>
 #include <vector>
 #include <raylib.h>
 
+// Bir tahta karesinin alabilecegi olasi durumlar
 enum class CellState {
-    Empty,
-    Blocked,
-    Active,
-    MarkX,
-    Cat
+    Empty,   // Bos kare
+    Blocked, // Engelli kare
+    Active,  // Aktif/vurgulu kare
+    MarkX,   // Oyuncunun "kedi olamaz" diye isaretledigi carpi (X)
+    Cat      // Yerlestirilmis kedi
 };
 
+// Izgara boyutunu, kare araligini, ekrandaki konumunu ve renklerini tutan ayar yapisi
 struct GridConfig {
     int rows{6};
     int cols{6};
@@ -24,17 +28,20 @@ struct GridConfig {
     Color borderColor{120, 110, 100, 255};
 };
 
+// Tek bir bolume ait cozum matrisini ve renk bolgesi haritasini tasiyan veri yapisi
 struct LevelData {
     int levelNumber{1};
     int size{6};
-    std::vector<std::vector<int>> regions;
-    std::vector<std::vector<bool>> solution;
+    std::vector<std::vector<int>> regions;  // Her karenin ait oldugu renk/bolge kimligi
+    std::vector<std::vector<bool>> solution; // Dogru kedi konumlarini gosteren matris
 };
 
+// Bulmaca tahtasinin durumunu, girdilerini, ses/gorsel kaynaklarini ve cizimini yonetir
 class Grid {
 public:
     explicit Grid(const GridConfig& config);
 
+    // Kedi, kizgin kedi dokulari ve ses efektleri icin yukleme/bosaltma fonksiyonlari
     void loadCatTexture(const char* path);
     void unloadCatTexture();
     void loadAngryCatTexture(const char* path);
@@ -42,16 +49,19 @@ public:
     void loadSounds(const char* sweet1Path, const char* sweet2Path, const char* sweet3Path, const char* angryPath, const char* crossPath = "assets/cross.wav");
     void unloadSounds();
 
+    // Bolum yukleme, tiklama isleme ve ses/durum guncelleme
     void loadLevel(const LevelData& level);
     void handleClick(Vector2 mousePos, int mouseButton);
     void update(float dt);
 
+    // Tahtayi sifirlama, cizme ve hucre sorgulama/degistirme
     void reset();
     void draw() const;
     bool isInside(int row, int col) const noexcept;
     CellState getCell(int row, int col) const;
     bool setCell(int row, int col, CellState state);
 
+    // Disaridan tahta ve oyuncu durumunu okumak icin yardimci getter fonksiyonlari
     int rows() const noexcept { return config_.rows; }
     int cols() const noexcept { return config_.cols; }
     int lives() const noexcept { return lives_; }
@@ -61,15 +71,15 @@ public:
     int placedCatsCount() const noexcept { return placedCats_; }
 
 private:
-    static Color regionPaletteColor(int regionId);
-    void recalculateSolved();
-    void enqueueSweetSequence();
+    static Color regionPaletteColor(int regionId); // Bolge ID'sine gore pastel renk uretir
+    void recalculateSolved();                      // Kedi sayisi ve cozum eslesmesini kontrol eder
+    void enqueueSweetSequence();                   // Siraya rastgele dogru kedi sesi ekler
 
     GridConfig config_;
-    std::vector<std::vector<CellState>> cells_;
-    std::vector<std::vector<int>> regions_;
-    std::vector<std::vector<bool>> solution_;
-    std::vector<std::vector<bool>> wrongCells_;
+    std::vector<std::vector<CellState>> cells_;   // Guncel hucre durumlari (bos, X, kedi vb.)
+    std::vector<std::vector<int>> regions_;         // Karelerin bolge/renk numaralari
+    std::vector<std::vector<bool>> solution_;     // Bolumun dogru kedi yerlesimi
+    std::vector<std::vector<bool>> wrongCells_;   // Yanlis kedi denenmis (kirmizi/kizgin) kareler
 
     Texture2D catTexture_{};
     bool catTextureLoaded_{false};
