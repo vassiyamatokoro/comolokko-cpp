@@ -1,3 +1,5 @@
+// Bu dosya bulmaca tahtasini (izgara), renk bolgelerini, ses ve gorsel
+// dokulari yuklemeyi, fare tiklamalarini islemeyi ve ekrana cizimi yonetir.
 #include "Grid.hpp"
 
 #include <algorithm>
@@ -5,6 +7,7 @@
 #include <cmath>
 #include <spdlog/spdlog.h>
 
+// Tahta hucrelerini, bolgeleri, dogru cozum haritasini ve hatali hamle listesini boyutlandirir
 Grid::Grid(const GridConfig& config)
     : config_(config),
       cells_(static_cast<std::size_t>(config.rows),
@@ -18,6 +21,7 @@ Grid::Grid(const GridConfig& config)
     spdlog::info("Izgara olusturuldu: {}x{}", config_.rows, config_.cols);
 }
 
+// Bolge numarasina gore 12 pastel renkten birini secer (fazla bolgede mod ile basa doner)
 Color Grid::regionPaletteColor(int regionId) {
     static constexpr std::array<Color, 12> kPalette{
         Color{232, 204, 204, 255},
@@ -38,6 +42,7 @@ Color Grid::regionPaletteColor(int regionId) {
     return kPalette[static_cast<std::size_t>(idx)];
 }
 
+// Normal kedi gorselini yukler; onceden yuklu doku varsa once bellekten bosaltir
 void Grid::loadCatTexture(const char* path) {
     if (catTextureLoaded_) {
         UnloadTexture(catTexture_);
@@ -55,6 +60,7 @@ void Grid::loadCatTexture(const char* path) {
     spdlog::info("Kedi dokusu yuklendi: {} ({}x{})", path, catTexture_.width, catTexture_.height);
 }
 
+// Yuklu kedi gorselini bellekten temizler
 void Grid::unloadCatTexture() {
     if (catTextureLoaded_) {
         UnloadTexture(catTexture_);
@@ -64,6 +70,7 @@ void Grid::unloadCatTexture() {
     }
 }
 
+// Hatali hamlede gosterilen kizgin kedi gorselini yukler
 void Grid::loadAngryCatTexture(const char* path) {
     if (angryCatTextureLoaded_) {
         UnloadTexture(angryCatTexture_);
@@ -81,6 +88,7 @@ void Grid::loadAngryCatTexture(const char* path) {
     spdlog::info("Kizgin kedi dokusu yuklendi: {} ({}x{})", path, angryCatTexture_.width, angryCatTexture_.height);
 }
 
+// Yuklu kizgin kedi gorselini bellekten temizler
 void Grid::unloadAngryCatTexture() {
     if (angryCatTextureLoaded_) {
         UnloadTexture(angryCatTexture_);
@@ -90,6 +98,7 @@ void Grid::unloadAngryCatTexture() {
     }
 }
 
+// Dogru kedi, kizgin kedi ve carpi ses dosyalarini yukler
 void Grid::loadSounds(const char* sweet1Path, const char* sweet2Path, const char* sweet3Path, const char* angryPath, const char* crossPath) {
     unloadSounds();
 
@@ -136,6 +145,7 @@ void Grid::loadSounds(const char* sweet1Path, const char* sweet2Path, const char
     }
 }
 
+// Tum yuklu sesleri ve ses kuyrugunu temizler
 void Grid::unloadSounds() {
     while (!sweetQueue_.empty()) {
         sweetQueue_.pop();
@@ -161,6 +171,7 @@ void Grid::unloadSounds() {
     }
 }
 
+// Yuklu dogru kedi seslerinden rastgele birini calinmak uzere siraya ekler
 void Grid::enqueueSweetSequence() {
 while (!sweetQueue_.empty()) {
     sweetQueue_.pop();
@@ -178,10 +189,13 @@ if (count > 0) {
     sweetQueue_.push(loaded[GetRandomValue(0, count - 1)]);
 }
 }
+
+// Bolum verisini alir; kare boyutunu ve tahtanin ekrandaki ortalanmis konumunu ayarlar
 void Grid::loadLevel(const LevelData& level) {
     config_.rows = level.size;
     config_.cols = level.size;
 
+    // Tahta buyudukce kare boyutunu 34..72 piksel araliginda sinirla
     const int maxGridSpan = 440;
     const int computedCell = (maxGridSpan - (config_.cols - 1) * config_.padding) / config_.cols;
     config_.cellSize = (computedCell < 34) ? 34 : ((computedCell > 72) ? 72 : computedCell);
@@ -204,6 +218,7 @@ void Grid::loadLevel(const LevelData& level) {
     spdlog::info("Bolum {} yuklendi ({}x{}).", level.levelNumber, config_.rows, config_.cols);
 }
 
+// Siradaki dogru kedi sesini oynatir ve biten sesin durumunu gunceller
 void Grid::update(float dt) {
     (void)dt;
     if (activeSweetIndex_ >= 0 && activeSweetIndex_ < 3 && sweetLoaded_[activeSweetIndex_]) {
@@ -222,6 +237,7 @@ void Grid::update(float dt) {
     }
 }
 
+// Yerlesen kedileri sayar ve dogru cozumle tam eslesiyorsa bolumu cozulmus sayar
 void Grid::recalculateSolved() {
     int cats = 0;
     bool allMatchesSolution = true;
@@ -244,11 +260,13 @@ void Grid::recalculateSolved() {
     solved_ = (lives_ > 0) && (cats == config_.rows) && allMatchesSolution;
 }
 
+// Fare tiklamasini hucre koordinatina cevirir ve kedi/carpi/can mantigini isletir
 void Grid::handleClick(Vector2 mousePos, int mouseButton) {
     if (solved_ || isGameOver()) {
         return;
     }
 
+    // Piksel koordinatini [satir][sutun] indeksine cevir ve kare sinirini dogrula
     const int step = config_.cellSize + config_.padding;
     const int col = static_cast<int>((mousePos.x - static_cast<float>(config_.offsetX)) / static_cast<float>(step));
     const int row = static_cast<int>((mousePos.y - static_cast<float>(config_.offsetY)) / static_cast<float>(step));
@@ -271,6 +289,7 @@ void Grid::handleClick(Vector2 mousePos, int mouseButton) {
         return;
     }
 
+    // Sag tik: isaretli carpiyi (MarkX) kaldirir
     if (mouseButton == MOUSE_BUTTON_RIGHT) {
         if (state == CellState::MarkX) {
             state = CellState::Empty;
@@ -279,6 +298,7 @@ void Grid::handleClick(Vector2 mousePos, int mouseButton) {
         return;
     }
 
+    // Sol tik: bos -> X -> kedi (veya hataliysa can azaltma) -> bos dongusu
     if (mouseButton == MOUSE_BUTTON_LEFT) {
         if (state == CellState::Empty) {
             state = CellState::MarkX;
@@ -306,6 +326,7 @@ void Grid::handleClick(Vector2 mousePos, int mouseButton) {
     }
 }
 
+// Mevcut bolumdeki hucreleri, hatali isaretleri ve can sayisini sifirlar
 void Grid::reset() {
     for (auto& row : cells_) {
         for (auto& cell : row) {
@@ -342,6 +363,7 @@ bool Grid::setCell(int row, int col, CellState state) {
     return true;
 }
 
+// Her hucrenin zemin rengini, sinir cizgisini ve kizgin kedi / X / kedi simgesini cizer
 void Grid::draw() const {
     for (int r = 0; r < config_.rows; ++r) {
         for (int c = 0; c < config_.cols; ++c) {
